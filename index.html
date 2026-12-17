@@ -1,0 +1,1210 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>نبض فلسطين | Palestine Pulse Map</title>
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <!-- Google Fonts: Cairo & Tajawal (Arabic) + Inter (English) -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;500;600;700;800;900&family=Inter:wght@400;500;600;700;800&family=Tajawal:wght@400;500;700;800&display=swap" rel="stylesheet" />
+
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            arabic: ['Cairo', 'Tajawal', 'sans-serif'],
+            english: ['Inter', 'sans-serif'],
+          },
+          colors: {
+            obsidian: {
+              950: '#05080F',
+              900: '#0A0F1C',
+              800: '#111827',
+              700: '#1E293B',
+            },
+            gold: {
+              400: '#FBBF24',
+              500: '#F59E0B',
+            }
+          }
+        }
+      }
+    };
+  </script>
+
+  <style>
+    body {
+      background-color: #05080F;
+      color: #F8FAFC;
+      overflow-x: hidden;
+    }
+
+    html[lang="ar"] body {
+      font-family: 'Cairo', 'Tajawal', sans-serif;
+    }
+
+    html[lang="en"] body {
+      font-family: 'Inter', sans-serif;
+    }
+
+    /* Glassmorphism Panels */
+    .glass-panel {
+      background: rgba(17, 24, 39, 0.78);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      border: 1px solid rgba(148, 163, 184, 0.14);
+    }
+
+    .glass-card {
+      background: rgba(10, 15, 28, 0.88);
+      backdrop-filter: blur(12px);
+      border: 1px solid rgba(148, 163, 184, 0.12);
+    }
+
+    /* Map Interactive Elements */
+    .palestine-outline {
+      fill: url(#palestine-bg-grad);
+      stroke: #10B981;
+      stroke-width: 2;
+      stroke-opacity: 0.55;
+      filter: drop-shadow(0 0 24px rgba(16, 185, 129, 0.14));
+      transition: all 0.3s ease;
+    }
+
+    .region-zone {
+      fill: rgba(30, 41, 59, 0.25);
+      stroke: rgba(148, 163, 184, 0.22);
+      stroke-width: 1;
+      stroke-dasharray: 4 3;
+      transition: fill 0.25s ease, stroke 0.25s ease;
+    }
+
+    .region-zone:hover {
+      fill: rgba(16, 185, 129, 0.08);
+      stroke: rgba(16, 185, 129, 0.5);
+    }
+
+    .city-node {
+      cursor: pointer;
+      transition: transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1);
+    }
+
+    .city-node:hover .city-dot-core {
+      stroke: #FFFFFF;
+      stroke-width: 2.5px;
+    }
+
+    .city-selected .city-dot-core {
+      stroke: #FBBF24 !important;
+      stroke-width: 3px !important;
+    }
+
+    @keyframes pulse-halo {
+      0% { transform: scale(1); opacity: 0.65; }
+      70% { transform: scale(2.2); opacity: 0; }
+      100% { transform: scale(2.2); opacity: 0; }
+    }
+
+    .city-halo {
+      transform-box: fill-box;
+      transform-origin: center;
+      animation: pulse-halo 2.4s ease-out infinite;
+    }
+
+    @keyframes live-beacon {
+      0% { transform: scale(0.85); opacity: 0.9; }
+      70% { transform: scale(2.2); opacity: 0; }
+      100% { transform: scale(2.2); opacity: 0; }
+    }
+
+    .live-dot::before {
+      content: '';
+      position: absolute;
+      inset: -3px;
+      border-radius: 9999px;
+      background-color: #10B981;
+      animation: live-beacon 1.8s cubic-bezier(0.24, 0, 0.38, 1) infinite;
+    }
+
+    /* Custom Scrollbars */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #05080F;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #1E293B;
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #334155;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col selection:bg-emerald-500/30 selection:text-emerald-200">
+
+  <!-- Toast Notification Container -->
+  <div id="toast-container" class="fixed bottom-5 left-1/2 -translate-x-1/2 z-50 pointer-events-none flex flex-col gap-2 w-11/12 max-w-md"></div>
+
+  <!-- Top Navigation Header -->
+  <header class="sticky top-0 z-30 glass-panel border-b border-slate-800/80">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-2">
+      <!-- Brand Identity -->
+      <div class="flex items-center gap-3">
+        <div class="relative w-10 h-10 rounded-xl bg-gradient-to-br from-emerald-500/20 via-amber-500/15 to-rose-500/20 border border-emerald-500/30 flex items-center justify-center shadow-lg shadow-emerald-500/10">
+          <!-- Custom Palestine Map Emblem Icon -->
+          <svg class="w-6 h-6 text-emerald-400" viewBox="0 0 24 24" fill="none" stroke="currentColor">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M13.5 2.5L15.2 6.8L14.5 11.5L15 16.5L12.5 21.5L10.2 16.8L8.2 14.5L9.8 11.2L11.5 6.5L13.5 2.5Z" />
+            <circle cx="12.5" cy="11.5" r="1.5" fill="#FBBF24" stroke="none" />
+          </svg>
+          <span class="live-dot absolute -top-1 -right-1 w-2.5 h-2.5 rounded-full bg-emerald-400"></span>
+        </div>
+        <div>
+          <div class="flex items-center gap-2">
+            <h1 id="app-title" class="text-lg sm:text-xl font-extrabold tracking-tight bg-gradient-to-r from-white via-emerald-100 to-amber-200 bg-clip-text text-transparent">
+              نبض فلسطين
+            </h1>
+            <span class="hidden sm:inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-bold bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">
+              LIVE 🇵🇸
+            </span>
+          </div>
+          <p id="app-subtitle" class="text-[11px] sm:text-xs text-slate-400">خريطة استطلاعات الرأي اليومية للمدن الفلسطينية ومدن الداخل</p>
+        </div>
+      </div>
+
+      <!-- Header Actions -->
+      <div class="flex items-center gap-2 sm:gap-2.5">
+        <!-- B2B / Sponsor or Create Poll Button -->
+        <button id="open-admin-btn" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs sm:text-sm font-bold bg-gradient-to-r from-amber-500/20 to-emerald-500/20 hover:from-amber-500/30 hover:to-emerald-500/30 text-amber-300 border border-amber-500/40 transition active:scale-95">
+          <svg class="w-4 h-4 text-amber-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4" />
+          </svg>
+          <span data-i18n="postNewEvent">طرح استطلاع / رعاية</span>
+        </button>
+
+        <!-- Bilingual Toggle -->
+        <button id="lang-toggle-btn" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs sm:text-sm font-bold bg-slate-800/90 hover:bg-slate-700/90 text-slate-200 border border-slate-700 transition active:scale-95">
+          <span id="lang-toggle-label">English</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Content -->
+  <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-5 sm:py-7 flex flex-col gap-6">
+
+    <!-- Category Filters & Daily Polls Bar -->
+    <section aria-label="Category Filters and Polls" class="flex flex-col gap-3">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+        <span class="text-xs font-bold uppercase tracking-wider text-slate-400" data-i18n="filterByCategory">تصفية الاستطلاعات اليومية حسب المجال</span>
+        <span class="text-xs text-emerald-400/90 font-semibold" id="current-date-badge"></span>
+      </div>
+
+      <!-- Category Filter Chips -->
+      <div id="category-filters-container" class="flex items-center gap-2 overflow-x-auto pb-1">
+        <!-- Populated dynamically -->
+      </div>
+
+      <!-- Poll Selection Pills -->
+      <div id="topic-pills-container" class="flex items-center gap-2.5 overflow-x-auto pb-1 pt-0.5">
+        <!-- Populated dynamically -->
+      </div>
+    </section>
+
+    <!-- Active Poll Hero & 1-Click Voting Card -->
+    <section class="glass-panel rounded-2xl p-5 sm:p-6 shadow-2xl shadow-black/50 relative overflow-hidden">
+      <!-- Ambient Decorative Glows -->
+      <div class="absolute -top-28 -left-28 w-72 h-72 bg-emerald-500/10 rounded-full blur-3xl pointer-events-none"></div>
+      <div class="absolute -bottom-28 -right-28 w-72 h-72 bg-amber-500/10 rounded-full blur-3xl pointer-events-none"></div>
+
+      <div class="relative z-10 grid grid-cols-1 lg:grid-cols-12 gap-6 items-center">
+        <!-- Question & Overall Palestine Sentiment -->
+        <div class="lg:col-span-7 flex flex-col gap-4">
+          <div class="flex flex-wrap items-center gap-2">
+            <span id="event-category-badge" class="px-3 py-1 rounded-full text-xs font-bold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
+              الحياة اليومية
+            </span>
+
+            <!-- Sponsored Poll Badge (B2B Revenue Model Showcase) -->
+            <span id="sponsored-badge" class="hidden items-center gap-1.5 px-3 py-1 rounded-full text-xs font-extrabold bg-gradient-to-r from-amber-500/20 to-yellow-500/20 text-amber-300 border border-amber-400/40 shadow-sm">
+              <span>⭐</span>
+              <span id="sponsored-badge-text">استطلاع برعاية</span>
+            </span>
+
+            <span class="text-xs text-slate-400 flex items-center gap-1.5">
+              <span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
+              <span id="total-global-votes-text">0 صوت من مختلف المدن</span>
+            </span>
+          </div>
+
+          <h2 id="event-question-title" class="text-xl sm:text-2xl lg:text-[26px] font-extrabold leading-snug text-white">
+            <!-- Poll Title -->
+          </h2>
+
+          <p id="event-context-desc" class="text-sm text-slate-300/90 leading-relaxed">
+            <!-- Poll Context -->
+          </p>
+
+          <!-- Overall Palestine Results Bar -->
+          <div class="bg-slate-950/85 border border-slate-800 rounded-xl p-3.5 flex flex-col gap-2.5">
+            <div class="flex items-center justify-between text-xs font-bold">
+              <span class="text-emerald-400 flex items-center gap-1.5">
+                <span class="w-2.5 h-2.5 rounded-sm bg-emerald-500"></span>
+                <span id="label-opt-agree">مؤيد</span>: <span id="global-agree-pct">0%</span>
+              </span>
+              <span class="text-amber-300 flex items-center gap-1.5">
+                <span class="w-2.5 h-2.5 rounded-sm bg-amber-400"></span>
+                <span id="label-opt-neutral">محايد / وسط</span>: <span id="global-neutral-pct">0%</span>
+              </span>
+              <span class="text-rose-400 flex items-center gap-1.5">
+                <span class="w-2.5 h-2.5 rounded-sm bg-rose-500"></span>
+                <span id="label-opt-disagree">معارض</span>: <span id="global-disagree-pct">0%</span>
+              </span>
+            </div>
+
+            <div class="w-full h-3 rounded-full bg-slate-800 overflow-hidden flex">
+              <div id="bar-agree" class="bg-emerald-500 transition-all duration-500" style="width: 34%"></div>
+              <div id="bar-neutral" class="bg-amber-400 transition-all duration-500" style="width: 33%"></div>
+              <div id="bar-disagree" class="bg-rose-500 transition-all duration-500" style="width: 33%"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Voting Panel -->
+        <div class="lg:col-span-5 glass-card rounded-2xl p-4 sm:p-5 border border-slate-700/70 flex flex-col gap-3.5">
+          <div class="flex items-center justify-between">
+            <h3 class="text-sm font-bold text-slate-100" data-i18n="castYourVote">صوّت باسم مدينتك الآن</h3>
+            <span id="user-voted-badge" class="hidden px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/30" data-i18n="votedStatus">تم تسجيل صوتك ✓</span>
+          </div>
+
+          <!-- Grouped City Selector (West Bank, Gaza, Jerusalem, 1948 Territories) -->
+          <div class="flex flex-col gap-1">
+            <label for="vote-city-select" class="text-xs font-medium text-slate-400" data-i18n="selectYourCity">اختر مدينتك (الضفة، غزة، القدس، الداخل)</label>
+            <select id="vote-city-select" class="w-full bg-slate-900/95 border border-slate-700 rounded-xl px-3 py-2.5 text-sm text-white focus:outline-none focus:border-emerald-400 transition">
+              <!-- Populated by JS with optgroups -->
+            </select>
+          </div>
+
+          <!-- Optional 120-char Comment -->
+          <div class="flex flex-col gap-1">
+            <div class="flex items-center justify-between">
+              <label for="vote-comment-input" class="text-xs font-medium text-slate-400" data-i18n="optionalComment">رأيك باختصار (اختياري)</label>
+              <span id="comment-char-count" class="text-[11px] text-slate-500">0/120</span>
+            </div>
+            <input id="vote-comment-input" type="text" maxlength="120" class="w-full bg-slate-900/95 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-emerald-400 transition" placeholder="اكتب رأيك بجملة قصيرة..." />
+          </div>
+
+          <!-- 3 Stance Buttons -->
+          <div class="grid grid-cols-3 gap-2 pt-1">
+            <button type="button" onclick="castVote('agree')" class="vote-btn flex flex-col items-center justify-center gap-1 py-2.5 px-2 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/30 border border-emerald-500/40 text-emerald-300 font-bold text-xs sm:text-sm transition active:scale-95">
+              <span class="text-base">👍</span>
+              <span id="btn-label-agree" data-i18n="agree">مؤيد</span>
+            </button>
+
+            <button type="button" onclick="castVote('neutral')" class="vote-btn flex flex-col items-center justify-center gap-1 py-2.5 px-2 rounded-xl bg-amber-500/15 hover:bg-amber-500/30 border border-amber-500/40 text-amber-300 font-bold text-xs sm:text-sm transition active:scale-95">
+              <span class="text-base">⚖️</span>
+              <span id="btn-label-neutral" data-i18n="neutral">محايد</span>
+            </button>
+
+            <button type="button" onclick="castVote('disagree')" class="vote-btn flex flex-col items-center justify-center gap-1 py-2.5 px-2 rounded-xl bg-rose-500/15 hover:bg-rose-500/30 border border-rose-500/40 text-rose-300 font-bold text-xs sm:text-sm transition active:scale-95">
+              <span class="text-base">👎</span>
+              <span id="btn-label-disagree" data-i18n="disagree">معارض</span>
+            </button>
+          </div>
+
+          <!-- Shareable Card Trigger -->
+          <button id="open-share-card-btn" type="button" class="mt-1 w-full py-2.5 px-4 rounded-xl bg-gradient-to-r from-emerald-500 to-amber-400 hover:from-emerald-400 hover:to-amber-300 text-slate-950 font-extrabold text-xs sm:text-sm flex items-center justify-center gap-2 shadow-lg shadow-emerald-500/20 transition active:scale-95">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M8.684 13.342C8.886 12.938 9 12.482 9 12c0-.482-.114-.938-.316-1.342m0 2.684a3 3 0 110-2.684m0 2.684l6.632 3.316m-6.632-6l6.632-3.316m0 0a3 3 0 105.367-2.684 3 3 0 00-5.367 2.684zm0 9.316a3 3 0 105.368 2.684 3 3 0 00-5.368-2.684z" />
+            </svg>
+            <span data-i18n="generateShareCard">بطاقة مقارنة مدينتك بالوطن</span>
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Interactive Historical Palestine Map + Regional Leaderboard Grid -->
+    <section class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+
+      <!-- Left/Main (7 cols): Interactive SVG Map of Historical Palestine -->
+      <div class="lg:col-span-7 glass-panel rounded-2xl p-4 sm:p-5 flex flex-col gap-4 shadow-2xl shadow-black/40">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-800 pb-3">
+          <div>
+            <h3 class="text-base sm:text-lg font-extrabold text-white" data-i18n="mapHeading">الخريطة التفاعلية لفلسطين (المدن والمحافظات)</h3>
+            <p class="text-xs text-slate-400" data-i18n="mapSubhint">مرر أو اضغط على أي مدينة لعرض نسب التصويت وآراء أهلها</p>
+          </div>
+
+          <!-- Region Quick Filter Pills -->
+          <div class="flex flex-wrap items-center gap-1.5" id="region-filter-buttons">
+            <button type="button" onclick="filterMapRegion('all')" data-reg="all" class="reg-btn px-2.5 py-1 rounded-lg text-xs font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 transition" data-i18n="regAll">الكل</button>
+            <button type="button" onclick="filterMapRegion('westbank')" data-reg="westbank" class="reg-btn px-2.5 py-1 rounded-lg text-xs font-semibold bg-slate-800/80 text-slate-300 border border-slate-700 hover:border-slate-500 transition" data-i18n="regWB">الضفة</button>
+            <button type="button" onclick="filterMapRegion('jerusalem')" data-reg="jerusalem" class="reg-btn px-2.5 py-1 rounded-lg text-xs font-semibold bg-slate-800/80 text-slate-300 border border-slate-700 hover:border-slate-500 transition" data-i18n="regJlem">القدس</button>
+            <button type="button" onclick="filterMapRegion('gaza')" data-reg="gaza" class="reg-btn px-2.5 py-1 rounded-lg text-xs font-semibold bg-slate-800/80 text-slate-300 border border-slate-700 hover:border-slate-500 transition" data-i18n="regGaza">غزة</button>
+            <button type="button" onclick="filterMapRegion('inside48')" data-reg="inside48" class="reg-btn px-2.5 py-1 rounded-lg text-xs font-semibold bg-slate-800/80 text-slate-300 border border-slate-700 hover:border-slate-500 transition" data-i18n="reg48">الداخل</button>
+          </div>
+        </div>
+
+        <!-- Map Viewport -->
+        <div id="map-canvas-container" class="relative w-full h-[520px] sm:h-[580px] bg-obsidian-950 rounded-xl border border-slate-800/90 overflow-hidden flex items-center justify-center">
+          <!-- Subtle Coordinate Grid Background -->
+          <div class="absolute inset-0 opacity-20 pointer-events-none" style="background-image: radial-gradient(#334155 1px, transparent 1px); background-size: 20px 20px;"></div>
+
+          <!-- Sea & Geographic Labels -->
+          <span class="absolute top-16 left-5 sm:left-10 text-[11px] sm:text-xs font-semibold text-sky-400/50 tracking-widest uppercase pointer-events-none select-none" data-i18n="medSea">البحر الأبيض المتوسط</span>
+          <span class="absolute bottom-24 right-4 sm:right-8 text-[10px] sm:text-xs font-semibold text-amber-400/45 pointer-events-none select-none" data-i18n="negevLabel">النقب</span>
+
+          <!-- Interactive SVG of Historical Palestine -->
+          <svg id="palestine-map-svg" viewBox="0 0 460 760" class="w-full h-full max-h-[560px] select-none">
+            <defs>
+              <linearGradient id="palestine-bg-grad" x1="0%" y1="0%" x2="100%" y2="100%">
+                <stop offset="0%" stop-color="#0F172A" />
+                <stop offset="50%" stop-color="#111C2E" />
+                <stop offset="100%" stop-color="#0B1324" />
+              </linearGradient>
+              <filter id="glow-strong" x="-30%" y="-30%" width="160%" height="160%">
+                <feGaussianBlur stdDeviation="3.5" result="blur" />
+                <feComposite in="SourceGraphic" in2="blur" operator="over" />
+              </filter>
+            </defs>
+
+            <!-- Map Zoom/Pan Group -->
+            <g id="map-viewport-group">
+              <!-- Unified Silhouette of Historical Palestine (from Galilee & Acre North to Rafah & Umm Rashrash South) -->
+              <path class="palestine-outline" d="
+                M 218,32
+                L 248,36 L 266,44 L 262,74 L 268,105 L 262,135
+                L 255,168 L 252,205 L 248,248 L 245,295 L 242,340
+                L 238,382 L 234,425 L 228,468 L 222,520 L 214,580
+                L 202,645 L 188,712 L 178,722 L 166,695 L 146,625
+                L 124,545 L 106,478 L 88,452 L 104,422 L 122,402
+                L 132,372 L 144,328 L 154,282 L 164,235 L 174,185
+                L 182,138 L 194,95 L 204,58 Z
+              " />
+
+              <!-- Geographic Regional Zones (Subtle Interactive Overlays) -->
+              <!-- 1. Galilee & Northern 1948 Territories -->
+              <path class="region-zone" data-zone="inside48" d="M 204,58 L 218,32 L 248,36 L 266,44 L 262,74 L 268,105 L 262,135 L 255,168 L 195,168 L 182,138 L 194,95 Z" />
+
+              <!-- 2. Coastal Plain & Center 1948 -->
+              <path class="region-zone" data-zone="inside48" d="M 182,138 L 195,168 L 182,250 L 175,335 L 132,372 L 144,328 L 154,282 L 164,235 L 174,185 Z" />
+
+              <!-- 3. West Bank & Jerusalem -->
+              <path class="region-zone" data-zone="westbank" d="M 195,168 L 255,168 L 252,205 L 248,248 L 245,295 L 242,340 L 238,382 L 222,408 L 185,405 L 175,335 L 182,250 Z" />
+
+              <!-- 4. Gaza Strip -->
+              <path class="region-zone" data-zone="gaza" d="M 104,422 L 122,402 L 134,414 L 112,462 L 88,452 Z" />
+
+              <!-- 5. Southern Negev -->
+              <path class="region-zone" data-zone="inside48" d="M 134,414 L 175,335 L 185,405 L 222,408 L 234,425 L 228,468 L 222,520 L 214,580 L 202,645 L 188,712 L 178,722 L 166,695 L 146,625 L 124,545 L 112,462 Z" />
+
+              <!-- Lake Tiberias (Sea of Galilee) & Dead Sea Visual Accents -->
+              <ellipse cx="253" cy="96" rx="6" ry="11" fill="#0284C7" fill-opacity="0.35" stroke="#38BDF8" stroke-width="0.8" />
+              <path d="M 239,338 Q 248,365 239,405 Q 231,375 239,338 Z" fill="#0284C7" fill-opacity="0.35" stroke="#38BDF8" stroke-width="0.8" />
+
+              <!-- City Nodes Layer (Populated Dynamically by JS) -->
+              <g id="cities-layer"></g>
+            </g>
+          </svg>
+
+          <!-- Color Legend Pill -->
+          <div class="absolute bottom-3 left-3 right-3 sm:right-auto glass-card px-3 py-2 rounded-xl border border-slate-800 flex flex-wrap items-center justify-center sm:justify-start gap-3 text-[11px] font-bold">
+            <span class="flex items-center gap-1.5 text-emerald-400">
+              <span class="w-2.5 h-2.5 rounded-full bg-emerald-500"></span>
+              <span data-i18n="legendAgree">أغلبية مؤيدة</span>
+            </span>
+            <span class="flex items-center gap-1.5 text-amber-300">
+              <span class="w-2.5 h-2.5 rounded-full bg-amber-400"></span>
+              <span data-i18n="legendNeutral">متعادل / وسط</span>
+            </span>
+            <span class="flex items-center gap-1.5 text-rose-400">
+              <span class="w-2.5 h-2.5 rounded-full bg-rose-500"></span>
+              <span data-i18n="legendDisagree">أغلبية معارضة</span>
+            </span>
+          </div>
+
+          <!-- Hover Floating Tooltip -->
+          <div id="map-tooltip" class="pointer-events-none fixed z-40 hidden glass-card px-3.5 py-2.5 rounded-xl border border-emerald-500/40 shadow-2xl text-xs min-w-[190px]">
+            <div class="flex items-center justify-between gap-2 mb-1">
+              <span id="tooltip-city-name" class="font-extrabold text-sm text-white">المدينة</span>
+              <span id="tooltip-region-tag" class="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-slate-800 text-slate-300">المنطقة</span>
+            </div>
+            <div id="tooltip-body" class="space-y-1 text-slate-300"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Right Side (5 cols): City Comparison Leaderboard & B2B Sponsorship Card -->
+      <div class="lg:col-span-5 flex flex-col gap-5">
+        <!-- Live City Comparison Leaderboard -->
+        <div class="glass-panel rounded-2xl p-4 sm:p-5 flex flex-col gap-3.5 flex-1">
+          <div class="flex items-center justify-between border-b border-slate-800 pb-3">
+            <div>
+              <h3 class="text-base font-extrabold text-white" data-i18n="cityComparisonTitle">مقارنة المدن الأكثر تفاعلاً</h3>
+              <p class="text-xs text-slate-400" data-i18n="cityComparisonSub">اضغط على أي مدينة لرؤية التفاصيل والتعليقات</p>
+            </div>
+            <span class="px-2.5 py-1 rounded-lg bg-slate-800 text-xs font-bold text-emerald-400" id="total-cities-active">22 مدينة</span>
+          </div>
+
+          <div id="city-leaderboard-list" class="flex flex-col gap-2.5 max-h-[370px] overflow-y-auto pr-1">
+            <!-- Dynamically populated ranked cities -->
+          </div>
+        </div>
+
+        <!-- B2B Business / Media Sponsorship Banner -->
+        <div class="rounded-2xl p-4 sm:p-5 bg-gradient-to-br from-amber-500/15 via-slate-900 to-emerald-500/15 border border-amber-500/30 flex flex-col gap-2.5 shadow-lg">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-extrabold text-amber-300 flex items-center gap-1.5">
+              <span>💼</span>
+              <span data-i18n="b2bTitle">للشركات والمنصات الإعلامية</span>
+            </span>
+            <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-400/20 text-amber-300 border border-amber-400/30" data-i18n="b2bTag">استطلاعات مدعومة</span>
+          </div>
+          <p class="text-xs text-slate-300 leading-relaxed" data-i18n="b2bDesc">
+            هل لديك منتج جديد أو حملة إعلامية وتريد قياس نبض الجمهور في مختلف المدن الفلسطينية ومدن الداخل؟ اطرح استطلاعك المدعوم الآن.
+          </p>
+          <button type="button" onclick="openAdminModal(true)" class="self-start mt-0.5 px-3.5 py-1.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-extrabold text-xs transition active:scale-95" data-i18n="b2bCta">
+            جرّب إضافة استطلاع برعاية ←
+          </button>
+        </div>
+      </div>
+
+    </section>
+
+    <!-- Live Citizen Voices Feed Across Palestine -->
+    <section class="glass-panel rounded-2xl p-5 flex flex-col gap-4">
+      <div class="flex items-center justify-between">
+        <h3 class="text-base sm:text-lg font-extrabold text-white" data-i18n="liveVoicesTitle">نبض الشارع: أحدث الآراء من المدن</h3>
+        <span class="text-xs text-slate-400" data-i18n="liveFeedSubtitle">تتحدث لحظياً مع كل صوت جديد</span>
+      </div>
+      <div id="global-comments-grid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5">
+        <!-- Populated dynamically -->
+      </div>
+    </section>
+
+  </main>
+
+  <!-- City Details Modal -->
+  <div id="city-modal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-black/75 backdrop-blur-sm">
+    <div class="glass-panel w-full max-w-lg rounded-2xl border border-slate-700 p-5 sm:p-6 shadow-2xl flex flex-col gap-4 max-h-[88vh] overflow-y-auto">
+      <div class="flex items-center justify-between border-b border-slate-800 pb-3">
+        <div class="flex items-center gap-2.5">
+          <span class="w-10 h-10 rounded-xl bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center text-lg">📍</span>
+          <div>
+            <div class="flex items-center gap-2">
+              <h4 id="modal-city-name" class="text-lg font-extrabold text-white">المدينة</h4>
+              <span id="modal-city-region" class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-slate-800 text-slate-300">المنطقة</span>
+            </div>
+            <p id="modal-city-votes" class="text-xs text-slate-400">0 صوت</p>
+          </div>
+        </div>
+        <button onclick="closeCityModal()" class="w-8 h-8 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 flex items-center justify-center transition">✕</button>
+      </div>
+
+      <!-- City Breakdown Bars -->
+      <div id="modal-city-breakdown" class="space-y-3 bg-slate-950/80 p-4 rounded-xl border border-slate-800">
+        <!-- Injected by JS -->
+      </div>
+
+      <!-- City Citizen Comments -->
+      <div class="flex flex-col gap-2.5">
+        <h5 class="text-xs font-bold uppercase tracking-wider text-slate-400" data-i18n="cityVoicesHeading">آراء المشاركين من هذه المدينة</h5>
+        <div id="modal-city-comments" class="space-y-2.5 max-h-56 overflow-y-auto pr-1">
+          <!-- Injected by JS -->
+        </div>
+      </div>
+
+      <div class="pt-2">
+        <button onclick="voteForThisCity()" class="w-full py-2.5 px-4 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-500/40 text-emerald-300 font-bold text-xs sm:text-sm transition" data-i18n="voteFromThisCity">
+          اختر هذه المدينة للتصويت الآن
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Shareable Result Card Modal -->
+  <div id="share-modal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-black/80 backdrop-blur-sm">
+    <div class="glass-panel w-full max-w-md rounded-2xl border border-slate-700 p-5 sm:p-6 shadow-2xl flex flex-col gap-4">
+      <div class="flex items-center justify-between">
+        <h4 class="text-base sm:text-lg font-extrabold text-white" data-i18n="shareCardModalTitle">بطاقة مقارنة مدينتك بالوطن</h4>
+        <button onclick="closeShareModal()" class="w-8 h-8 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 flex items-center justify-center">✕</button>
+      </div>
+
+      <!-- Visual Preview Card -->
+      <div id="share-card-preview" class="rounded-2xl p-5 bg-gradient-to-br from-slate-900 via-obsidian-800 to-slate-950 border border-emerald-500/30 shadow-inner flex flex-col gap-4 relative overflow-hidden">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-extrabold text-emerald-400 tracking-wide">🇵🇸 نبض فلسطين | PALESTINE PULSE</span>
+          <span id="card-city-pill" class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-slate-800 text-amber-300 border border-slate-700">📍 بيت لحم</span>
+        </div>
+
+        <p id="card-question-text" class="text-sm sm:text-base font-bold text-white leading-snug">
+          السؤال الحالي يظهر هنا
+        </p>
+
+        <div class="grid grid-cols-2 gap-2.5">
+          <div class="bg-slate-950/80 border border-slate-800 rounded-xl p-3">
+            <span class="text-[11px] text-slate-400 block" data-i18n="yourStanceLabel">موقفك الشخصي</span>
+            <span id="card-user-stance" class="text-sm sm:text-base font-extrabold text-emerald-400 mt-0.5 block">مؤيد 👍</span>
+          </div>
+          <div class="bg-slate-950/80 border border-slate-800 rounded-xl p-3">
+            <span class="text-[11px] text-slate-400 block" data-i18n="palestineMajorityLabel">أغلبية فلسطين</span>
+            <span id="card-global-majority" class="text-sm sm:text-base font-extrabold text-amber-300 mt-0.5 block">مؤيد (62%)</span>
+          </div>
+        </div>
+
+        <div class="flex items-center justify-between text-[11px] text-slate-400 pt-1.5 border-t border-slate-800/80">
+          <span id="card-city-majority">أغلبية مدينتك: مؤيد</span>
+          <span class="text-emerald-400/80 font-semibold">palestinepulse.ps</span>
+        </div>
+      </div>
+
+      <!-- Hidden Canvas for High-Res PNG Export -->
+      <canvas id="share-export-canvas" width="900" height="520" class="hidden"></canvas>
+
+      <!-- Action Buttons -->
+      <div class="grid grid-cols-2 gap-2.5">
+        <button onclick="downloadShareCardImage()" class="py-2.5 px-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-xs sm:text-sm flex items-center justify-center gap-1.5 transition active:scale-95">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+          </svg>
+          <span data-i18n="downloadCard">تحميل صورة للستوري</span>
+        </button>
+
+        <button onclick="copyShareLink()" class="py-2.5 px-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-bold text-xs sm:text-sm border border-slate-700 flex items-center justify-center gap-1.5 transition active:scale-95">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z" />
+          </svg>
+          <span data-i18n="copyLink">نسخ الرابط</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Admin / New Poll & Sponsorship Modal -->
+  <div id="admin-modal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-black/80 backdrop-blur-sm">
+    <div class="glass-panel w-full max-w-lg rounded-2xl border border-slate-700 p-5 sm:p-6 shadow-2xl flex flex-col gap-4 max-h-[90vh] overflow-y-auto">
+      <div class="flex items-center justify-between border-b border-slate-800 pb-3">
+        <div>
+          <h4 class="text-base sm:text-lg font-extrabold text-white" data-i18n="adminModalTitle">طرح استطلاع يومي أو حملة برعاية</h4>
+          <p class="text-xs text-slate-400" data-i18n="adminModalSubtitle">أضف سؤالاً جديداً أو اختبر نموذج الرعاية المدفوعة للشركات</p>
+        </div>
+        <button onclick="closeAdminModal()" class="w-8 h-8 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 flex items-center justify-center">✕</button>
+      </div>
+
+      <form id="new-event-form" class="flex flex-col gap-3.5">
+        <div>
+          <label class="text-xs font-semibold text-slate-300 block mb-1" data-i18n="eventTitleAr">نص الاستطلاع بالعربية *</label>
+          <input id="new-q-ar" type="text" required placeholder="مثال: هل تؤيد تعميم الدفع الإلكتروني في جميع المحلات والمواصلات؟" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2.5 text-sm text-white focus:outline-none focus:border-emerald-400" />
+        </div>
+
+        <div>
+          <label class="text-xs font-semibold text-slate-300 block mb-1" data-i18n="eventTitleEn">Poll Question in English *</label>
+          <input id="new-q-en" type="text" required placeholder="e.g., Do you support universal mobile payments across all shops and transit?" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2.5 text-sm text-white focus:outline-none focus:border-emerald-400" />
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label class="text-xs font-semibold text-slate-300 block mb-1" data-i18n="selectCatLabel">المجال / التصنيف</label>
+            <select id="new-cat-key" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-emerald-400">
+              <option value="daily">الحياة اليومية / Daily Life</option>
+              <option value="finance">المال / Finance</option>
+              <option value="tech">التكنولوجيا والسوشيال / Tech & Social</option>
+              <option value="culture">الثقافة / Culture</option>
+              <option value="sports">الرياضة / Sports</option>
+            </select>
+          </div>
+
+          <div class="flex flex-col justify-end">
+            <label class="flex items-center gap-2.5 p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/30 cursor-pointer">
+              <input id="new-is-sponsored" type="checkbox" class="w-4 h-4 accent-amber-400 rounded" />
+              <span class="text-xs font-bold text-amber-300" data-i18n="markAsSponsored">استطلاع برعاية (B2B)</span>
+            </label>
+          </div>
+        </div>
+
+        <div id="sponsor-name-wrapper" class="hidden">
+          <label class="text-xs font-semibold text-amber-300 block mb-1" data-i18n="sponsorBrandName">اسم الشركة أو الجهة الراعية</label>
+          <input id="new-sponsor-name" type="text" placeholder="مثال: شركة جوال / بنك فلسطين / منصة إعلامية..." class="w-full bg-slate-900 border border-amber-500/40 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-amber-400" />
+        </div>
+
+        <div>
+          <label class="text-xs font-semibold text-slate-300 block mb-1" data-i18n="contextDescAr">وصف مختصر للاستطلاع (اختياري)</label>
+          <textarea id="new-desc-ar" rows="2" placeholder="توضيح سريع للسؤال ليظهر للمصوتين..." class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-emerald-400"></textarea>
+        </div>
+
+        <div class="flex items-center justify-end gap-2 pt-2">
+          <button type="button" onclick="closeAdminModal()" class="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs sm:text-sm font-semibold" data-i18n="cancel">إلغاء</button>
+          <button type="submit" class="px-5 py-2 rounded-xl bg-gradient-to-r from-emerald-500 to-amber-400 text-slate-950 font-extrabold text-xs sm:text-sm shadow-lg" data-i18n="publishEventBtn">نشر الاستطلاع على الخريطة</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Footer -->
+  <footer class="border-t border-slate-800/80 py-4 px-4 text-center text-xs text-slate-500">
+    <p data-i18n="footerNote">نبض فلسطين — منصة استطلاعات الرأي اليومية للمدن الفلسطينية ومدن الداخل. جميع النتائج تعبّر عن آراء المشاركين اللحظية.</p>
+  </footer>
+
+  <!-- Main Application Script -->
+  <script>
+    /**
+     * Palestine Pulse Map (نبض فلسطين)
+     * Interactive Local Polling Engine covering West Bank, Gaza Strip, Jerusalem, and 1948 Cities.
+     */
+
+    // 1. Bilingual UI Translations
+    const I18N = {
+      ar: {
+        appTitle: 'نبض فلسطين',
+        appSubtitle: 'خريطة استطلاعات الرأي اليومية للمدن الفلسطينية ومدن الداخل',
+        postNewEvent: 'طرح استطلاع / رعاية',
+        filterByCategory: 'تصفية الاستطلاعات اليومية حسب المجال',
+        castYourVote: 'صوّت باسم مدينتك الآن',
+        votedStatus: 'تم تسجيل صوتك ✓',
+        selectYourCity: 'اختر مدينتك (الضفة، غزة، القدس، الداخل)',
+        optionalComment: 'رأيك باختصار (اختياري)',
+        commentPlaceholder: 'اكتب رأيك بجملة قصيرة...',
+        agree: 'مؤيد',
+        neutral: 'محايد / وسط',
+        disagree: 'معارض',
+        generateShareCard: 'بطاقة مقارنة مدينتك بالوطن',
+        mapHeading: 'الخريطة التفاعلية لفلسطين (المدن والمحافظات)',
+        mapSubhint: 'مرر أو اضغط على أي مدينة لعرض نسب التصويت وآراء أهلها',
+        regAll: 'الكل',
+        regWB: 'الضفة',
+        regJlem: 'القدس',
+        regGaza: 'غزة',
+        reg48: 'الداخل',
+        medSea: 'البحر الأبيض المتوسط',
+        negevLabel: 'النقب',
+        legendAgree: 'أغلبية مؤيدة',
+        legendNeutral: 'متعادل / وسط',
+        legendDisagree: 'أغلبية معارضة',
+        cityComparisonTitle: 'مقارنة المدن الأكثر تفاعلاً',
+        cityComparisonSub: 'اضغط على أي مدينة لرؤية التفاصيل والتعليقات',
+        b2bTitle: 'للشركات والمنصات الإعلامية',
+        b2bTag: 'استطلاعات مدعومة',
+        b2bDesc: 'هل لديك منتج جديد أو حملة إعلامية وتريد قياس نبض الجمهور في مختلف المدن الفلسطينية ومدن الداخل؟ اطرح استطلاعك المدعوم الآن.',
+        b2bCta: 'جرّب إضافة استطلاع برعاية ←',
+        liveVoicesTitle: 'نبض الشارع: أحدث الآراء من المدن',
+        liveFeedSubtitle: 'تتحدث لحظياً مع كل صوت جديد',
+        cityVoicesHeading: 'آراء المشاركين من هذه المدينة',
+        voteFromThisCity: 'اختر هذه المدينة للتصويت الآن',
+        shareCardModalTitle: 'بطاقة مقارنة مدينتك بالوطن',
+        yourStanceLabel: 'موقفك الشخصي',
+        palestineMajorityLabel: 'أغلبية فلسطين',
+        downloadCard: 'تحميل صورة للستوري',
+        copyLink: 'نسخ الرابط',
+        adminModalTitle: 'طرح استطلاع يومي أو حملة برعاية',
+        adminModalSubtitle: 'أضف سؤالاً جديداً أو اختبر نموذج الرعاية المدفوعة للشركات',
+        eventTitleAr: 'نص الاستطلاع بالعربية *',
+        eventTitleEn: 'Poll Question in English *',
+        selectCatLabel: 'المجال / التصنيف',
+        markAsSponsored: 'استطلاع برعاية (B2B)',
+        sponsorBrandName: 'اسم الشركة أو الجهة الراعية',
+        contextDescAr: 'وصف مختصر للاستطلاع (اختياري)',
+        cancel: 'إلغاء',
+        publishEventBtn: 'نشر الاستطلاع على الخريطة',
+        footerNote: 'نبض فلسطين — منصة استطلاعات الرأي اليومية للمدن الفلسطينية ومدن الداخل. جميع النتائج تعبّر عن آراء المشاركين اللحظية.',
+        votesSuffix: 'صوت من مختلف المدن',
+        citiesSuffix: 'مدينة نشطة',
+        totalVotesShort: 'إجمالي الأصوات',
+        noCommentsCity: 'لا توجد تعليقات من هذه المدينة بعد — كن أول من يشارك رأيه!',
+        toastVoteRecorded: 'تم تسجيل صوتك وتحديث خريطة فلسطين بنجاح!',
+        toastLinkCopied: 'تم نسخ رابط الاستطلاع للمشاركة!',
+        toastCardDownloaded: 'تم تحميل بطاقة المقارنة كصورة جاهزة للنشر!',
+        toastEventPublished: 'تم نشر الاستطلاع الجديد وتفعيله على الخريطة!',
+        notVotedYetCard: 'لم تصوّت بعد',
+        sponsoredPrefix: 'برعاية:'
+      },
+      en: {
+        appTitle: 'Palestine Pulse',
+        appSubtitle: 'Daily Public Opinion Map Across All Palestinian Cities & 1948 Territories',
+        postNewEvent: 'New Poll / Sponsor',
+        filterByCategory: 'Filter Daily Polls by Category',
+        castYourVote: 'Cast Your City Vote Now',
+        votedStatus: 'Vote Recorded ✓',
+        selectYourCity: 'Select Your City (West Bank, Gaza, Jerusalem, 1948)',
+        optionalComment: 'Short Opinion (Optional)',
+        commentPlaceholder: 'Write your take in one short sentence...',
+        agree: 'Agree',
+        neutral: 'Neutral',
+        disagree: 'Disagree',
+        generateShareCard: 'City vs. Palestine Share Card',
+        mapHeading: 'Interactive Map of Historical Palestine',
+        mapSubhint: 'Hover or click any city to view vote breakdown & citizen voices',
+        regAll: 'All',
+        regWB: 'West Bank',
+        regJlem: 'Jerusalem',
+        regGaza: 'Gaza',
+        reg48: '1948 Cities',
+        medSea: 'Mediterranean Sea',
+        negevLabel: 'Negev',
+        legendAgree: 'Majority Agree',
+        legendNeutral: 'Balanced / Neutral',
+        legendDisagree: 'Majority Disagree',
+        cityComparisonTitle: 'Most Active Cities Comparison',
+        cityComparisonSub: 'Click any city to inspect details and comments',
+        b2bTitle: 'For Brands & Media Companies',
+        b2bTag: 'Sponsored Polls',
+        b2bDesc: 'Launching a product or media campaign? Measure real-time public sentiment across Palestinian cities with a sponsored poll.',
+        b2bCta: 'Try Creating a Sponsored Poll →',
+        liveVoicesTitle: 'Street Pulse: Latest Voices Across Cities',
+        liveFeedSubtitle: 'Updates live with every vote',
+        cityVoicesHeading: 'Participant Voices from this City',
+        voteFromThisCity: 'Select this City to Vote Now',
+        shareCardModalTitle: 'Your City vs. Palestine Card',
+        yourStanceLabel: 'Your Stance',
+        palestineMajorityLabel: 'Palestine Majority',
+        downloadCard: 'Download Story Card',
+        copyLink: 'Copy Link',
+        adminModalTitle: 'Publish Daily or Sponsored Poll',
+        adminModalSubtitle: 'Add a new question or test the B2B sponsored poll model',
+        eventTitleAr: 'Poll Question in Arabic *',
+        eventTitleEn: 'Poll Question in English *',
+        selectCatLabel: 'Category',
+        markAsSponsored: 'Sponsored Poll (B2B)',
+        sponsorBrandName: 'Sponsor Brand or Media Name',
+        contextDescAr: 'Short Poll Context (Optional)',
+        cancel: 'Cancel',
+        publishEventBtn: 'Publish to Map',
+        footerNote: 'Palestine Pulse — Interactive Daily Public Opinion Platform Across Palestine. Results reflect live participant votes.',
+        votesSuffix: 'votes across cities',
+        citiesSuffix: 'active cities',
+        totalVotesShort: 'Total Votes',
+        noCommentsCity: 'No written comments from this city yet — be the first to share!',
+        toastVoteRecorded: 'Your vote was recorded & Palestine map updated live!',
+        toastLinkCopied: 'Poll link copied to clipboard!',
+        toastCardDownloaded: 'Comparison card downloaded as PNG image!',
+        toastEventPublished: 'New poll published and live on the map!',
+        notVotedYetCard: 'Not Voted Yet',
+        sponsoredPrefix: 'Sponsored by:'
+      }
+    };
+
+    // 2. Categories Definition
+    const CATEGORIES = [
+      { key: 'all', ar: 'الكل', en: 'All', icon: '🌐' },
+      { key: 'daily', ar: 'الحياة اليومية', en: 'Daily Life', icon: '☕' },
+      { key: 'finance', ar: 'المال', en: 'Finance', icon: '💳' },
+      { key: 'tech', ar: 'التكنولوجيا والسوشيال', en: 'Tech & Social', icon: '📱' },
+      { key: 'culture', ar: 'الثقافة', en: 'Culture', icon: '🎭' },
+      { key: 'sports', ar: 'الرياضة', en: 'Sports', icon: '⚽' }
+    ];
+
+    // 3. Regions Metadata
+    const REGIONS = {
+      jerusalem: { ar: 'القدس', en: 'Jerusalem' },
+      westbank: { ar: 'الضفة الغربية', en: 'West Bank' },
+      gaza: { ar: 'قطاع غزة', en: 'Gaza Strip' },
+      inside48: { ar: 'مدن الداخل', en: '1948 Territories' }
+    };
+
+    // 4. All 22 Palestinian Cities Across West Bank, Gaza, Jerusalem, and 1948 Territories
+    // Coordinates mapped accurately onto SVG viewBox="0 0 460 760"
+    const CITIES = [
+      // Jerusalem
+      { id: 'jerusalem', ar: 'القدس', en: 'Jerusalem', region: 'jerusalem', x: 212, y: 344, featured: true },
+
+      // West Bank
+      { id: 'bethlehem', ar: 'بيت لحم', en: 'Bethlehem', region: 'westbank', x: 209, y: 360, featured: true },
+      { id: 'ramallah', ar: 'رام الله', en: 'Ramallah', region: 'westbank', x: 210, y: 320, featured: true },
+      { id: 'nablus', ar: 'نابلس', en: 'Nablus', region: 'westbank', x: 214, y: 266, featured: true },
+      { id: 'hebron', ar: 'الخليل', en: 'Hebron', region: 'westbank', x: 202, y: 388, featured: true },
+      { id: 'jenin', ar: 'جنين', en: 'Jenin', region: 'westbank', x: 216, y: 205, featured: true },
+      { id: 'tulkarm', ar: 'طولكرم', en: 'Tulkarm', region: 'westbank', x: 186, y: 245, featured: false },
+      { id: 'qalqilya', ar: 'قلقيلية', en: 'Qalqilya', region: 'westbank', x: 180, y: 274, featured: false },
+      { id: 'jericho', ar: 'أريحا', en: 'Jericho', region: 'westbank', x: 235, y: 332, featured: false },
+      { id: 'salfit', ar: 'سلفيت', en: 'Salfit', region: 'westbank', x: 198, y: 288, featured: false },
+      { id: 'tubas', ar: 'طوباس', en: 'Tubas', region: 'westbank', x: 232, y: 236, featured: false },
+
+      // Gaza Strip
+      { id: 'gaza', ar: 'غزة', en: 'Gaza', region: 'gaza', x: 118, y: 416, featured: true },
+      { id: 'khan_yunis', ar: 'خان يونس', en: 'Khan Yunis', region: 'gaza', x: 105, y: 436, featured: false },
+      { id: 'rafah', ar: 'رفح', en: 'Rafah', region: 'gaza', x: 96, y: 451, featured: false },
+
+      // 1948 Territories (الداخل الفلسطيني)
+      { id: 'haifa', ar: 'حيفا', en: 'Haifa', region: 'inside48', x: 188, y: 122, featured: true },
+      { id: 'jaffa', ar: 'يافا', en: 'Jaffa', region: 'inside48', x: 158, y: 294, featured: true },
+      { id: 'nazareth', ar: 'الناصرة', en: 'Nazareth', region: 'inside48', x: 224, y: 138, featured: true },
+      { id: 'acre', ar: 'عكا', en: 'Acre', region: 'inside48', x: 198, y: 94, featured: true },
+      { id: 'umm_al_fahm', ar: 'أم الفحم', en: 'Umm al-Fahm', region: 'inside48', x: 202, y: 184, featured: false },
+      { id: 'lydda', ar: 'اللد', en: 'Lydda', region: 'inside48', x: 175, y: 312, featured: false },
+      { id: 'ramla', ar: 'الرملة', en: 'Ramla', region: 'inside48', x: 170, y: 325, featured: false },
+      { id: 'rahat', ar: 'رهط', en: 'Rahat', region: 'inside48', x: 164, y: 444, featured: false }
+    ];
+
+    const CITY_MAP = Object.fromEntries(CITIES.map(c => [c.id, c]));
+
+    // 5. Five Pre-loaded Realistic Daily Polls (Including a Sponsored Poll Example)
+    let POLLS = [
+      {
+        id: 'poll-1',
+        category: 'finance',
+        sponsored: false,
+        sponsorName: { ar: '', en: '' },
+        title: {
+          ar: 'هل تعتقد أن العمل الحر أونلاين (Freelancing) أصبح خياراً أضمن للشباب من الوظيفة التقليدية؟',
+          en: 'Do you think online freelancing has become a more reliable path for youth than traditional jobs?'
+        },
+        desc: {
+          ar: 'استطلاع يومي حول توجهات الشباب الفلسطيني في سوق العمل الرقمي والدخل بالدولار مقابل الوظائف المحلية.',
+          en: 'Daily pulse on Palestinian youth shifting toward remote digital work vs. local salaried employment.'
+        },
+        votes: {
+          ramallah: { agree: 145, neutral: 38, disagree: 42 },
+          nablus: { agree: 120, neutral: 45, disagree: 50 },
+          bethlehem: { agree: 98, neutral: 25, disagree: 22 },
+          jerusalem: { agree: 112, neutral: 40, disagree: 48 },
+          hebron: { agree: 95, neutral: 52, disagree: 68 },
+          gaza: { agree: 210, neutral: 30, disagree: 25 },
+          haifa: { agree: 88, neutral: 34, disagree: 40 },
+          nazareth: { agree: 82, neutral: 29, disagree: 35 },
+          jaffa: { agree: 76, neutral: 22, disagree: 28 },
+          jenin: { agree: 64, neutral: 28, disagree: 31 },
+          tulkarm: { agree: 55, neutral: 20, disagree: 18 },
+          acre: { agree: 49, neutral: 19, disagree: 21 },
+          umm_al_fahm: { agree: 44, neutral: 25, disagree: 30 },
+          khan_yunis: { agree: 92, neutral: 15, disagree: 12 },
+          rafah: { agree: 78, neutral: 14, disagree: 10 },
+          qalqilya: { agree: 38, neutral: 16, disagree: 19 },
+          jericho: { agree: 31, neutral: 14, disagree: 15 },
+          salfit: { agree: 27, neutral: 11, disagree: 13 },
+          tubas: { agree: 24, neutral: 12, disagree: 14 },
+          lydda: { agree: 35, neutral: 18, disagree: 22 },
+          ramla: { agree: 32, neutral: 16, disagree: 20 },
+          rahat: { agree: 41, neutral: 21, disagree: 26 }
+        },
+        comments: [
+          { cityId: 'gaza', stance: 'agree', text: 'العمل عن بُعد فتح أبواب رزق حقيقية لكثير من المبرمجين والمصممين عندنا.' },
+          { cityId: 'ramallah', stance: 'neutral', text: 'الأفضل الجمع بين وظيفة ثابتة ومصدر دخل حر إضافي لتقليل المخاطرة.' },
+          { cityId: 'haifa', stance: 'agree', text: 'المرونة والوصول لأسواق عالمية يجعل الفريلانس أقوى بكثير من السقف الوظيفي.' },
+          { cityId: 'hebron', stance: 'disagree', text: 'الوظيفة أو المشروع التجاري المباشر يعطي استقراراً أكثر على المدى الطويل.' }
+        ]
+      },
+      {
+        id: 'poll-2',
+        category: 'tech',
+        sponsored: true,
+        sponsorName: { ar: 'محفظة بال باي | PalPay', en: 'PalPay Digital Wallet' },
+        title: {
+          ar: 'هل تفضّل الاعتماد الكامل على الدفع الإلكتروني والمحافظ الذكية بدل الكاش في مشترياتك اليومية؟',
+          en: 'Do you prefer relying fully on digital wallets and e-payments instead of cash for daily purchases?'
+        },
+        desc: {
+          ar: 'استطلاع برعاية لقياس مدى انتشار ثقافة الدفع الرقمي في المحلات التجارية والمطاعم والمواصلات.',
+          en: 'Sponsored poll measuring digital payment adoption across shops, cafes, and daily services.'
+        },
+        votes: {
+          ramallah: { agree: 165, neutral: 25, disagree: 20 },
+          bethlehem: { agree: 110, neutral: 22, disagree: 18 },
+          jerusalem: { agree: 140, neutral: 30, disagree: 25 },
+          haifa: { agree: 132, neutral: 18, disagree: 14 },
+          nazareth: { agree: 105, neutral: 21, disagree: 19 },
+          jaffa: { agree: 98, neutral: 15, disagree: 12 },
+          nablus: { agree: 94, neutral: 42, disagree: 58 },
+          hebron: { agree: 72, neutral: 48, disagree: 85 },
+          gaza: { agree: 155, neutral: 28, disagree: 22 },
+          jenin: { agree: 52, neutral: 30, disagree: 44 },
+          tulkarm: { agree: 48, neutral: 22, disagree: 26 },
+          acre: { agree: 62, neutral: 14, disagree: 11 },
+          umm_al_fahm: { agree: 58, neutral: 20, disagree: 24 },
+          lydda: { agree: 45, neutral: 15, disagree: 14 },
+          ramla: { agree: 42, neutral: 14, disagree: 16 },
+          rahat: { agree: 36, neutral: 24, disagree: 32 },
+          khan_yunis: { agree: 68, neutral: 14, disagree: 11 },
+          rafah: { agree: 54, neutral: 12, disagree: 10 },
+          qalqilya: { agree: 34, neutral: 18, disagree: 25 },
+          jericho: { agree: 29, neutral: 15, disagree: 18 },
+          salfit: { agree: 25, neutral: 12, disagree: 16 },
+          tubas: { agree: 21, neutral: 13, disagree: 19 }
+        },
+        comments: [
+          { cityId: 'bethlehem', stance: 'agree', text: 'أريح بكثير من فكة الشواكل والعملات المعدنية، خصوصاً في الكافيهات.' },
+          { cityId: 'hebron', stance: 'disagree', text: 'الكاش يخليني أتحكم بمصروفي أكثر وما أصرف بدون ما أحس.' },
+          { cityId: 'nazareth', stance: 'agree', text: 'الدفع بالجوال صار أساسي في كل مكان وسريع جداً.' }
+        ]
+      },
+      {
+        id: 'poll-3',
+        category: 'daily',
+        sponsored: false,
+        sponsorName: { ar: '', en: '' },
+        title: {
+          ar: 'مع ازدحام السير اليومي بين المدن، هل تؤيد اعتماد دوام مرن أو عن بُعد ليومين أسبوعياً؟',
+          en: 'With daily traffic congestion between cities, do you support 2 days of flexible/remote work per week?'
+        },
+        desc: {
+          ar: 'نبض الحياة اليومية حول أزمات المواصلات وتأثيرها على الإنتاجية وجودة الحياة للعائلات والموظفين.',
+          en: 'Daily life pulse on commuting delays and how hybrid schedules could improve work-life balance.'
+        },
+        votes: {
+          ramallah: { agree: 220, neutral: 18, disagree: 15 },
+          jerusalem: { agree: 195, neutral: 22, disagree: 18 },
+          bethlehem: { agree: 148, neutral: 16, disagree: 12 },
+          nablus: { agree: 152, neutral: 25, disagree: 20 },
+          hebron: { agree: 138, neutral: 30, disagree: 28 },
+          haifa: { agree: 118, neutral: 24, disagree: 19 },
+          jaffa: { agree: 108, neutral: 19, disagree: 15 },
+          nazareth: { agree: 96, neutral: 22, disagree: 18 },
+          jenin: { agree: 84, neutral: 19, disagree: 16 },
+          tulkarm: { agree: 76, neutral: 15, disagree: 12 },
+          gaza: { agree: 125, neutral: 20, disagree: 15 },
+          acre: { agree: 64, neutral: 14, disagree: 12 },
+          umm_al_fahm: { agree: 69, neutral: 16, disagree: 14 },
+          qalqilya: { agree: 52, neutral: 12, disagree: 10 },
+          jericho: { agree: 41, neutral: 14, disagree: 12 },
+          salfit: { agree: 45, neutral: 10, disagree: 8 },
+          tubas: { agree: 36, neutral: 11, disagree: 9 },
+          khan_yunis: { agree: 58, neutral: 12, disagree: 9 },
+          rafah: { agree: 49, neutral: 10, disagree: 8 },
+          lydda: { agree: 51, neutral: 14, disagree: 11 },
+          ramla: { agree: 47, neutral: 13, disagree: 10 },
+          rahat: { agree: 53, neutral: 18, disagree: 15 }
+        },
+        comments: [
+          { cityId: 'ramallah', stance: 'agree', text: 'نضيع ساعتين يومياً على الطرق، يومين من البيت يوفّروا وقت وجهد وبنزين.' },
+          { cityId: 'jerusalem', stance: 'agree', text: 'الحل الأمثل لتخفيف الضغط الصباحي وتحسين نفسية الموظفين.' },
+          { cityId: 'nablus', stance: 'neutral', text: 'ممتاز للوظائف المكتبية، لكن القطاعات الميدانية والصحية تحتاج تواجد.' }
+        ]
+      },
+      {
+        id: 'poll-4',
+        category: 'culture',
+        sponsored: false,
+        sponsorName: { ar: '', en: '' },
+        title: {
+          ar: 'في المناسبات والجمعات العائلية، هل تفضّل الحفاظ على الطابع التراثي البسيط أم التوجه للتنظيم العصري؟',
+          en: 'In family gatherings and celebrations, do you prefer simple traditional customs or modern event styles?'
+        },
+        desc: {
+          ar: 'استطلاع ثقافي واجتماعي حول تطور العادات الفلسطينية في الأفراح والضيافة واللقاءات العائلية.',
+          en: 'Cultural poll exploring how Palestinian hospitality and celebration traditions are evolving.'
+        },
+        votes: {
+          hebron: { agree: 180, neutral: 35, disagree: 25 },
+          nablus: { agree: 162, neutral: 40, disagree: 32 },
+          jenin: { agree: 115, neutral: 25, disagree: 18 },
+          bethlehem: { agree: 95, neutral: 48, disagree: 42 },
+          ramallah: { agree: 88, neutral: 55, disagree: 64 },
+          jerusalem: { agree: 124, neutral: 45, disagree: 38 },
+          gaza: { agree: 142, neutral: 32, disagree: 24 },
+          nazareth: { agree: 98, neutral: 38, disagree: 34 },
+          umm_al_fahm: { agree: 92, neutral: 24, disagree: 18 },
+          haifa: { agree: 68, neutral: 42, disagree: 54 },
+          jaffa: { agree: 62, neutral: 36, disagree: 48 },
+          acre: { agree: 74, neutral: 28, disagree: 22 },
+          tulkarm: { agree: 78, neutral: 22, disagree: 19 },
+          qalqilya: { agree: 64, neutral: 18, disagree: 14 },
+          jericho: { agree: 52, neutral: 19, disagree: 15 },
+          salfit: { agree: 48, neutral: 14, disagree: 11 },
+          tubas: { agree: 45, neutral: 13, disagree: 10 },
+          khan_yunis: { agree: 76, neutral: 18, disagree: 14 },
+          rafah: { agree: 65, neutral: 15, disagree: 12 },
+          lydda: { agree: 54, neutral: 20, disagree: 18 },
+          ramla: { agree: 50, neutral: 18, disagree: 17 },
+          rahat: { agree: 85, neutral: 21, disagree: 14 }
+        },
+        comments: [
+          { cityId: 'nablus', stance: 'agree', text: 'اللمة البسيطة والتراث الأصيل إلهم نكهة ودفء ما بتعوضه أي قاعة فخمة.' },
+          { cityId: 'haifa', stance: 'disagree', text: 'التنظيم العصري يختصر التكاليف والوقت ويريح أهل المناسبة.' },
+          { cityId: 'bethlehem', stance: 'neutral', text: 'المزج بين الأصالة والبساطة العصرية هو أجمل حل.' }
+        ]
+      },
+      {
+        id: 'poll-5',
+        category: 'sports',
+        sponsored: false,
+        sponsorName: { ar: '', en: '' },
+        title: {
+          ar: 'هل تؤيد استثمار الأندية المحلية في أكاديميات الناشئين بدل التعاقد مع لاعبين جاهزين من الخارج؟',
+          en: 'Do you support local clubs investing in youth academies instead of signing ready-made external players?'
+        },
+        desc: {
+          ar: 'نقاش رياضي حول مستقبل كرة القدم والرياضات الجماعية في الأندية الفلسطينية.',
+          en: 'Sports discussion on building grassroots talent vs. short-term signings in Palestinian clubs.'
+        },
+        votes: {
+          hebron: { agree: 155, neutral: 22, disagree: 28 },
+          nablus: { agree: 142, neutral: 26, disagree: 30 },
+          jerusalem: { agree: 138, neutral: 24, disagree: 22 },
+          gaza: { agree: 175, neutral: 20, disagree: 18 },
+          ramallah: { agree: 118, neutral: 28, disagree: 26 },
+          bethlehem: { agree: 92, neutral: 20, disagree: 18 },
+          salfit: { agree: 58, neutral: 12, disagree: 10 },
+          nazareth: { agree: 104, neutral: 22, disagree: 24 },
+          haifa: { agree: 95, neutral: 24, disagree: 26 },
+          acre: { agree: 72, neutral: 16, disagree: 15 },
+          umm_al_fahm: { agree: 86, neutral: 18, disagree: 20 },
+          jenin: { agree: 78, neutral: 18, disagree: 16 },
+          tulkarm: { agree: 74, neutral: 16, disagree: 15 },
+          khan_yunis: { agree: 88, neutral: 14, disagree: 12 },
+          rafah: { agree: 82, neutral: 12, disagree: 11 },
+          qalqilya: { agree: 49, neutral: 14, disagree: 12 },
+          jericho: { agree: 42, neutral: 12, disagree: 11 },
+          tubas: { agree: 38, neutral: 10, disagree: 9 },
+          jaffa: { agree: 68, neutral: 18, disagree: 19 },
+          lydda: { agree: 46, neutral: 14, disagree: 13 },
+          ramla: { agree: 44, neutral: 13, disagree: 12 },
+          rahat: { agree: 61, neutral: 16, disagree: 14 }
+        },
+        comments: [
+          { cityId: 'gaza', stance: 'agree', text: 'عندنا مواهب شابة مذهلة بس بدها رعاية وملاعب وتدريب منظم.' },
+          { cityId: 'umm_al_fahm', stance: 'agree', text: 'الأكاديميات هي الاستثمار الحقيقي لأي نادي بده يستمر وينافس.' },
+          { cityId: 'hebron', stance: 'neutral', text: 'نحتاج توازن: أكاديمية قوية مع 3 لاعبين خبرة يرفعوا مستوى الفريق.' }
+        ]
+      }
+    ];
+
+    // 6. Application State
+    const state = {
+      lang: 'ar',
+      selectedCategory: 'all',
+      activePollId: 'poll-1',
+      selectedRegionFilter: 'all',
+      userVotes: {}, // { [pollId]: { stance, cityId } }
+      modalCityId: null
+    };
+
+    // Helper: Get active poll object
+    function getActivePoll() {
+      return POLLS.find(p => p.id === state.activePollId) || POLLS[0];
+    }
+
+    // Helper: Compute total votes for a city in a poll
+    function getCityTotals(poll, cityId) {
+      const v = poll.votes[cityId] || { agree: 0, neutral: 0, disagree: 0 };
+      const total = v.agree + v.neutral + v.disagree;
+      if (total === 0) {
+        return { ...v, total: 0, agreePct: 0, neutralPct: 0, disagreePct: 0, majority: 'none' };
+      }
+      const agreePct = Math.round((v.agree / total) * 100);
+      const neutralPct = Math.round((v.neutral / total) * 100);
+      const disagreePct = Math.max(0, 100 - agreePct - neutralPct);
+
+      let majority = 'neutral';
+      if (v.agree >= v.neutral && v.agree >= v.disagree) majority = 'agree';
+      else if (v.disagree > v.agree && v.disagree >= v.neutral) majority = 'disagree';
+
+      return { ...v, total, agreePct, neutralPct, disagreePct, majority };
+    }
+
+    // Helper: Compute overall Palestine totals for a poll
+    function getPalestineTotals(poll) {
+      let agree = 0, neutral = 0, disagree = 0, activeCities = 0;
+      CITIES.forEach(c => {
+        const v = poll.votes[c.id];
+        if (v && (v.agree + v.neutral + v.disagree) > 0) {
+          agree += v.agree;
+          neutral += v.neutral;
+          disagree += v.disagree;
+          activeCities++;
+        }
+      });
+      const total = agree + neutral + disagree;
+      if (total === 0) {
+        return { agree: 0, neutral: 0, disagree: 0, total: 0, agreePct: 34, neutralPct: 33, disagreePct: 33, majority: 'agree', activeCities: 0 };
+      }
+      const agreePct = Math.round((agree / total) * 100);
+      const neutralPct = Math.round((neutral / total) * 100);
+      const disagreePct = Math.max(0, 100 - agreePct - neutralPct);
+
+      let majority = 'agree';
+      if (neutral > agree && neutral >= disagree) majority = 'neutral';
+      else if (disagree > agree && disagree > neutral) majority = 'disagree';
+
+      return { agree, neutral, disagree, total, agreePct, neutralPct, disagreePct, majority, activeCities };
+    }
+
+    // Helper: Color for stance
+    function getStanceColor(majority) {
+      if (majority === 'agree') return '#10B981';    // Emerald Green
+      if (majority === 'neutral') return '#FBBF24';  // Gold Amber
+      if (majority === 'disagree') return '#F43F5E'; // Rose Red
+      return '#64748B';
+    }
+
+    // 7. Render Translations
+    function applyTranslations() {
+      const dict = I18N[state.lang];
+      document.documentElement.lang = state.lang;
+      document.documentElement.dir = state.lang === 'ar' ? 'rtl' : 'ltr';
+
+      document.getElementById('app-title').textContent = dict.appTitle;
+      document.getElementById('app-subtitle').textContent = dict.appSubtitle;
+      document.getElementById('lang-toggle-label').textContent = state.lang === 'ar' ? 'English' : 'العربية';
+      document.getElementById('vote-comment-input').placeholder = dict.commentPlaceholder;
+
+      document.querySelectorAll('[data-i18n]').forEach(el => {
+        const key = el.getAttribute('data-i18n');
+        if (dict[key]) el.textContent = dict[key];
+      });
+
+      const dateBadge = document.getElementById('current-date-badge');
+      const now = new Date();
+      dateBadge.textContent = now.toLocaleDateString(state.lang === 'ar' ? 'ar-PS' : 'en-US', {
+        weekday: 'long',
+        month: 'short',
+        day: 'numeric'
+      });
+    }
+
+    // 8. Populate Grouped City Select Dropdown
+    function populateCityDropdown() {
+      const select = document.getElementById('vote-city-select');
+      const currentVal = select.value || 'bethlehem';
+      select.innerHTML = '';
+
+      const regionOrder = ['jerusalem', 'westbank', 'gaza', 'inside48'];
+      regionOrder.forEach(regKey => {
+        const optgroup = document.createElement('optgroup');
+        optgroup.label = REGIONS[regKey][state.lang];
+
+        CITIES.filter(c => c.region === regKey).forEach(city => {
+          const option = document.createElement('option');
+          option.value = city.id;
+          option.textContent = city[state.lang];
+          optgroup.appendChild(option);
+        });
+
+        select.appendChild(optgroup);
+      });
+
+      if (CITY_MAP[currentVal]) {
+        select.value = currentVal;
+      }
+    }
+
+    // 9. Render Category Filters & Poll Pills
+    function renderCategoryAndPolls() {
+      const catContainer = document.getElementById('category-filters-container');
+      catContainer.innerHTML = '';
+
+      CATEGORIES.forEach(cat => {
+        const isActive = state.selectedCategory === cat.key;
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = isActive
+          ? 'shrink-0 inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-extrabold bg-emerald-500 text-slate-950 shadow-md shadow-emerald-500/20 transition'
+          : 'shrink-0 inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-semibold bg-slate-900/90 hover:bg-slate-800 text-slate-300 border border-slate-800 transition';
+        btn.innerHTML = <span>${cat.icon}</span><span>${cat[state.lang]}</span>;
+        btn.onclick = () => {
+          state.selectedCategory = cat.key;
+          const matching = POLLS.filter(p => cat.key === 'all' || p.category === cat.key);
+          if (matching.length > 0 && !matching.some(p => p.id === state.activePollId)) {
+            state.activePollId = matching[0].id;
+          }
+          renderAll();
+        };
+        catContainer.appendChild(btn);
+      });
+
+      // Render ma
